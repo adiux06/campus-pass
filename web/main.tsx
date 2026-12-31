@@ -1,4 +1,7 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { Account, Student } from "./Account";
+import { Navigate, useNavigate } from "react-router-dom";
+import { client, me, mine, type Profile } from "./api";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   HashRouter,
@@ -9,15 +12,10 @@ import {
   useLocation,
   useParams,
 } from "react-router-dom";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { MotionConfig, motion } from "framer-motion";
 import {
   Ticket as Pass,
-  TicketCheck,
   Sun,
   Moon,
   X,
@@ -25,15 +23,7 @@ import {
   ArrowLeft,
   CheckCircle2,
 } from "lucide-react";
-import {
-  getEvents,
-  key,
-  loadTickets,
-  reserve,
-  cancel,
-  type EventInfo,
-  type Ticket,
-} from "./api";
+import { getEvents, reserve, cancel, type EventInfo, type Ticket } from "./api";
 import { Discover, photo, seats } from "./Discover";
 import "@fontsource-variable/manrope";
 import "./style.css";
@@ -48,7 +38,7 @@ function Brand() {
     </Link>
   );
 }
-function Header() {
+function Header({ user }: { user?: Profile | null }) {
   const [dark, set] = useState(() => {
     try {
       return localStorage.getItem("campus-theme") === "dark";
@@ -73,6 +63,9 @@ function Header() {
             <Pass />
             My tickets
           </NavLink>
+          <NavLink to={user ? "/profile" : "/login"}>
+            {user ? "Profile" : "Sign in"}
+          </NavLink>
         </nav>
         <button
           className="theme"
@@ -86,15 +79,7 @@ function Header() {
   );
 }
 type Action = EventInfo | Ticket;
-function Dialog({
-  action,
-  close,
-  save,
-}: {
-  action: Action;
-  close: () => void;
-  save: (ticket: Ticket, remove: boolean) => boolean;
-}) {
+function Dialog({ action, close }: { action: Action; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -140,26 +125,13 @@ function Dialog({
             setBusy(true);
             setError("");
             try {
-              let ticket: Ticket;
-              if ("eventId" in action) {
-                await cancel(action.id);
-                ticket = action;
-              } else {
-                ticket = {
-                  ...(await reserve(
-                    action.id,
-                    String(new FormData(e.currentTarget).get("email")),
-                  )),
-                  title: action.title,
-                };
-              }
-              const stored = save(ticket, remove);
+              if ("eventId" in action) await cancel(action.id);
+              else await reserve(action.id);
+              void client.invalidateQueries({ queryKey: ["tickets"] });
               setDone(
-                stored
-                  ? remove
-                    ? "Your seat has been released."
-                    : action.title + " is now in My tickets."
-                  : "Browser storage unavailable. Keep this tab open.",
+                remove
+                  ? "Your seat has been released."
+                  : action.title + " is now in My tickets.",
               );
             } catch (err) {
               setError(
@@ -176,20 +148,7 @@ function Dialog({
           {remove ? (
             <p>This releases your seat immediately.</p>
           ) : (
-            <label>
-              Demo email address
-              <input
-                autoFocus
-                required
-                maxLength={254}
-                name="email"
-                type="email"
-                placeholder="student@example.org"
-              />
-              <small>
-                Use a fictional address. This ticket stays in this browser.
-              </small>
-            </label>
+            <p>This ticket will be linked to your signed-in student account.</p>
           )}
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={busy}>
@@ -231,16 +190,22 @@ function Details({
             {event.venue}
           </p>
           <p>{event.description}</p>
+          {event.organizerName && <p>{event.organizerName}</p>}
+          {event.startsAt && <p>{new Date(event.startsAt).toLocaleString()}</p>}
           <p className="availability">
             <Pass />
             {seats(event)}
           </p>
           <button
             className="primary"
-            disabled={!event.remaining}
+            disabled={!event.remaining || !event.bookable}
             onClick={() => open(event)}
           >
-            {event.remaining ? "Book seat" : "Sold out"}
+            {!event.bookable
+              ? "Registration closed"
+              : event.remaining
+                ? "Book seat"
+                : "Sold out"}
           </button>
         </div>
       </article>
@@ -256,99 +221,124 @@ function Missing() {
   );
 }
 function App() {
-  const location = useLocation();
-  const [tickets, setTickets] = useState(loadTickets);
+  const location = useLocation(),
+    navigate = useNavigate();
   const [action, open] = useState<Action | null>(null);
   const { data, isError, refetch } = useQuery({
     queryKey: ["events"],
     queryFn: getEvents,
     refetchInterval: 30000,
-    retry: 1,
   });
-  useEffect(() => {
-    const reload = (e: StorageEvent) => {
-      if (e.key === key) setTickets(loadTickets());
-    };
-    window.addEventListener("storage", reload);
-    return () => window.removeEventListener("storage", reload);
-  }, []);
+  const session = useQuery({
+    queryKey: ["me"],
+    queryFn: me,
+    refetchInterval: 60000,
+  });
+  const user = session.data;
+  const tickets = useQuery({
+    queryKey: ["tickets", user?.id],
+    queryFn: mine,
+    enabled: !!user,
+    refetchInterval: 30000,
+  });
+  const login = "/login?next=" + encodeURIComponent(location.pathname);
   useEffect(() => {
     window.scrollTo(0, 0);
     open(null);
     document.title =
-      "Campus Pass · " +
-      (location.pathname === "/"
-        ? "Discover"
-        : location.pathname === "/tickets"
-          ? "My tickets"
-          : "Events");
-  }, [location.pathname]);
-  function save(t: Ticket, remove: boolean) {
-    const next = remove
-      ? tickets.filter((x) => x.id !== t.id)
-      : [...tickets, t];
-    setTickets(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      return true;
-    } catch {
-      return false;
-    }
-  }
+      "Campus Pass · " + (location.pathname.split("/")[1] || "Discover");
+  }, [location.pathname, user?.id]);
+  const loading = (
+    <div
+      className="skeleton motion-safe:animate-pulse"
+      role="status"
+      aria-label="Loading"
+    />
+  );
+  const failure = (
+    <p role="alert">
+      Connection failed.{" "}
+      <button onClick={() => void client.invalidateQueries()}>Try again</button>
+    </p>
+  );
+  const guard = (view: React.ReactNode) =>
+    session.isError ? (
+      failure
+    ) : session.isPending ? (
+      loading
+    ) : user ? (
+      view
+    ) : (
+      <Navigate replace to={login} />
+    );
   return (
     <>
-      <Header />
+      <Header user={user} />
       <main className="wrap">
         {isError && (
-          <p className="empty" role="alert">
-            Could not refresh availability.{" "}
-            <button onClick={() => void refetch()}>Try again</button>
+          <p role="alert">
+            Could not load events.{" "}
+            <button onClick={() => void refetch()}>Retry</button>
           </p>
         )}
-        {location.pathname === "/tickets" ? (
-          <section className="listing">
-            <h1>My tickets</h1>
-            <p>Demo bookings saved in this browser.</p>
-            {tickets.length ? (
-              tickets.map((t) => (
-                <article className="ticket" key={t.id}>
-                  <TicketCheck />
-                  <div>
-                    <Link to={"/events/" + t.eventId}>{t.title}</Link>
-                    <p>Pass {t.id.slice(0, 8)}</p>
-                  </div>
-                  <button onClick={() => open(t)}>Cancel ticket</button>
-                </article>
-              ))
-            ) : (
-              <div className="empty">
-                <h3>No tickets yet</h3>
-                <Link to="/events">Explore events</Link>
-              </div>
-            )}
-          </section>
-        ) : data ? (
-          <Routes>
-            <Route path="/" element={<Discover events={data} home />} />
-            <Route path="/events" element={<Discover events={data} />} />
+        <Routes>
+          <Route
+            path="/"
+            element={
+              data ? <Discover events={data} home /> : !isError && loading
+            }
+          />
+          <Route
+            path="/events"
+            element={data ? <Discover events={data} /> : !isError && loading}
+          />
+          <Route
+            path="/events/:id"
+            element={
+              data ? (
+                <Details
+                  events={data}
+                  open={(e) => (user ? open(e) : navigate(login))}
+                />
+              ) : (
+                !isError && loading
+              )
+            }
+          />
+          {["login", "register", "verify", "forgot", "reset"].map((path) => (
             <Route
-              path="/events/:id"
-              element={<Details events={data} open={open} />}
+              key={path}
+              path={"/" + path}
+              element={<Account key={location.pathname + location.search} />}
             />
-            <Route path="*" element={<Missing />} />
-          </Routes>
-        ) : (
-          !isError && (
-            <div
-              role="status"
-              aria-label="Loading events"
-              className="skeleton motion-safe:animate-pulse"
+          ))}
+          <Route
+            path="/settings"
+            element={guard(<Account user={user || undefined} />)}
+          />
+          {["profile", "tickets"].map((path) => (
+            <Route
+              key={path}
+              path={"/" + path}
+              element={guard(
+                tickets.isError ? (
+                  failure
+                ) : user && tickets.data ? (
+                  <Student
+                    user={user}
+                    tickets={tickets.data}
+                    profile={path === "profile"}
+                    open={open}
+                  />
+                ) : (
+                  loading
+                ),
+              )}
             />
-          )
-        )}
-        {action && (
-          <Dialog action={action} close={() => open(null)} save={save} />
-        )}
+          ))}
+          <Route path="*" element={<Missing />} />
+        </Routes>
+        {action && user && <Dialog action={action} close={() => open(null)} />}
       </main>
       <footer className="wrap">
         <Brand />
@@ -357,7 +347,6 @@ function App() {
     </>
   );
 }
-const client = new QueryClient();
 createRoot(document.getElementById("root")!).render(
   <MotionConfig reducedMotion="user">
     <QueryClientProvider client={client}>
@@ -367,3 +356,5 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </MotionConfig>,
 );
+
+import "./account.css";

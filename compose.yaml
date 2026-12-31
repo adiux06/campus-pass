@@ -14,6 +14,14 @@ services:
   app:
     build: .
     environment:
+      SPRING_PROFILES_ACTIVE: prod
+      CAMPUS_URL: "${CAMPUS_URL:?Set HTTPS origin}"
+      UNIVERSITY_DOMAIN: "${UNIVERSITY_DOMAIN:-kiit.ac.in}"
+      MAIL_FROM: "${MAIL_FROM:?Set sender}"
+      SPRING_MAIL_HOST: "${SPRING_MAIL_HOST:?Set SMTP host}"
+      SPRING_MAIL_PORT: "${SPRING_MAIL_PORT:-587}"
+      SPRING_MAIL_USERNAME: "${SPRING_MAIL_USERNAME:?Set SMTP user}"
+      SPRING_MAIL_PASSWORD: "${SPRING_MAIL_PASSWORD:?Set SMTP secret}"
       DATABASE_URL: jdbc:postgresql://db:5432/campus
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
     depends_on:
@@ -22,3 +30,4 @@ services:
     ports: ["127.0.0.1:${CAMPUS_PORT:-8080}:8080"]
 volumes:
   campus-data:
+

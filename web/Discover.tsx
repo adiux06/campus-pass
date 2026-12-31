@@ -152,6 +152,7 @@ function Card({ event: e }: { event: EventInfo }) {
   );
 }
 export function seats(e: EventInfo) {
+  if (!e.bookable) return "Registration closed";
   return e.remaining
     ? e.remaining + " seat" + (e.remaining === 1 ? "" : "s") + " left"
     : "Sold out";
@@ -181,7 +182,7 @@ export function Discover({
   const results = events.filter(
     (e) =>
       (!category || e.category === category) &&
-      (!available || e.remaining > 0) &&
+      (!available || (e.bookable && e.remaining > 0)) &&
       [e.title, e.category, e.venue, e.description]
         .join(" ")
         .toLowerCase()

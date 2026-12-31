@@ -1,0 +1,208 @@
+.account {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  margin: 44px auto;
+  max-width: 1000px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 14px 50px #031f1510;
+}
+.account aside {
+  background:
+    linear-gradient(165deg, #032a23ff 4%, #032a23dd 46%, #032a2333),
+    url("/images/1470229722913-7c0e2dbbafd3.webp") center/cover;
+  color: white;
+  padding: 52px 10%;
+  min-height: 490px;
+}
+.account aside h2 {
+  margin-top: 48px;
+  font-size: clamp(28px, 3vw, 44px);
+}
+.account aside p {
+  color: #e6fff4;
+}
+.panel {
+  padding: 44px 10%;
+  align-self: center;
+}
+.panel h1 {
+  font-size: 32px;
+  margin-bottom: 18px;
+}
+.panel label {
+  display: block;
+  font-size: 14px;
+  font-weight: 750;
+  margin-top: 16px;
+}
+.panel input {
+  display: block;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  font-weight: 500;
+  margin-top: 7px;
+  font-size: 16px;
+}
+.panel small,
+.steps,
+dt {
+  font-size: 13px;
+  color: var(--sub);
+}
+.steps progress {
+  width: 100%;
+  display: block;
+  accent-color: var(--green);
+  height: 8px;
+  margin-top: 8px;
+}
+.panel button:not(.primary) {
+  color: var(--green);
+  margin-top: 12px;
+}
+.panel .primary {
+  width: 100%;
+  margin: 22px 0 15px;
+}
+.secret {
+  position: relative;
+}
+.secret input {
+  padding-right: 45px;
+}
+.secret button:not(.primary) {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  margin: 0;
+  padding: 14px;
+}
+.links,
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.links {
+  font-size: 14px;
+  color: var(--green);
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.student h2 {
+  margin: 35px 0 10px;
+  font-size: 25px;
+}
+.identity,
+.student dl {
+  padding: 28px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.identity h1 {
+  font-size: 32px;
+}
+.identity p {
+  margin: 5px 0;
+}
+.identity .primary {
+  margin-left: auto;
+}
+.initials {
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  color: #9ef2c7;
+  background: #064e3b;
+  border-radius: 50%;
+  font-size: 26px;
+  font-weight: 800;
+}
+.student dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  margin-top: 18px;
+}
+dd {
+  font-weight: 750;
+}
+@media (max-width: 880px) {
+  .account {
+    grid-template-columns: 1fr;
+    max-width: 540px;
+    margin-top: 22px;
+  }
+  .account aside {
+    min-height: 0;
+    padding: 28px 7%;
+  }
+  .account aside h2 {
+    margin-top: 16px;
+  }
+  .account aside p {
+    display: none;
+  }
+  .panel {
+    padding: 25px 7%;
+  }
+  .panel h1 {
+    font-size: 26px;
+  }
+  .identity .primary {
+    margin-left: 0;
+  }
+  .student dl {
+    grid-template-columns: 1fr 1fr;
+  }
+  .identity,
+  .student dl {
+    padding: 18px;
+  }
+  nav {
+    gap: 12px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 730px) {
+  header .wrap {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 12px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    height: 46px;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+}
+@media (max-width: 400px) {
+  nav svg {
+    display: none;
+  }
+  nav {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .pair {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .panel {
+    padding: 20px 5%;
+  }
+}
