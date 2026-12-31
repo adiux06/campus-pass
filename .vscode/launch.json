@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Campus Pass (local)",
+      "type": "java",
+      "request": "launch",
+      "mainClass": "campus.CampusPass",
+      "javaExec": "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/java.exe",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "DATABASE_URL": "jdbc:postgresql://localhost:5432/campus",
+        "POSTGRES_USER": "campus",
+        "POSTGRES_PASSWORD": "${input:campusPassword}",
+        "SERVER_ADDRESS": "127.0.0.1",
+        "SERVER_PORT": "8080"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "campusPassword",
+      "type": "promptString",
+      "description": "PostgreSQL password for local campus",
+      "password": true
+    }
+  ]
+}
