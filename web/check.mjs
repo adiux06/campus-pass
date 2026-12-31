@@ -13,10 +13,9 @@ assert.equal(process.env.CAMPUS_URL, base);
 async function link(kind) {
   const dir = process.env.CAMPUS_PREVIEW;
   for (const f of await readdir(dir)) {
-    const url = (await readFile(join(dir, f), "utf8"))
-      .trim()
-      .split("\n")
-      .at(-1);
+    const file = await readFile(join(dir, f), "utf8");
+    if (!file.startsWith("demo390@example.edu")) continue;
+    const url = file.trim().split("\n").at(-1);
     if (url.startsWith(base + "/#/" + kind + "?token=")) return url;
   }
   throw Error("Missing local preview");
@@ -24,15 +23,17 @@ async function link(kind) {
 const browser = await chromium.launch();
 let step = "start";
 try {
-  for (const width of [390, 1360, 320, 768]) {
+  const widths = [390, 320, 375, 430, 768, 1024, 1366, 1440, 1920];
+  for (const width of widths) {
     step = "registration layout " + width;
     const p = await browser.newPage({
       viewport: { width, height: 890 },
-      deviceScaleFactor: width > 800 ? 0.7 : 1,
+      reducedMotion: width === 375 ? "reduce" : "no-preference",
     });
     p.setDefaultTimeout(6500);
     p.on("response", (r) => {
-      if (r.status() >= 400) console.log(new URL(r.url()).pathname, r.status());
+      if (r.status() >= 400 && r.status() !== 401)
+        errors.push(new URL(r.url()).pathname + " " + r.status());
     });
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.name));
@@ -52,10 +53,79 @@ try {
         ),
       );
     }
-    await p.goto(base + "/#/events/1");
+    const fit = async () => {
+      const faults = await p.evaluate(() => {
+        const issues = [];
+        if (document.documentElement.scrollWidth > innerWidth)
+          issues.push("page overflow");
+        for (const el of document.querySelectorAll(
+          "h1,h2,h3,nav,button,form,article,dialog[open],.pass-face,.panel,.hero,.brand,.filters",
+        )) {
+          const box = el.getBoundingClientRect();
+          if (!box.width) continue;
+          if (
+            box.x < -1 ||
+            box.right > innerWidth + 1 ||
+            el.scrollWidth > el.clientWidth + 2
+          )
+            issues.push(el.className || el.tagName);
+        }
+        return issues;
+      });
+      assert.deepEqual(
+        faults,
+        [],
+        step + " " + p.viewportSize().width + " " + faults.join(","),
+      );
+    };
+    step = "discovery " + width;
+    await p.goto(base);
+    await p.locator(".event-card").first().waitFor();
+    await p.waitForTimeout(540);
+    await fit();
+    await capture("discover");
+    await click("Next featured event");
+    await p
+      .locator(".spotlight")
+      .getByText("Build After Hours", { exact: false })
+      .waitFor();
+    await click("Previous featured event");
+    await click("Use dark theme");
+    await p.reload();
+    await p.getByLabel("Use light theme").waitFor();
+    await click("Use light theme");
+    if (width < 800) {
+      await click("Open menu");
+      await p.keyboard.press("Escape");
+      await click("Open menu");
+    }
+    await p
+      .getByRole("navigation")
+      .getByText("Events", { exact: true })
+      .click();
+    await p.locator(".catalogue").waitFor();
+    await click("Film");
+    await p.getByRole("switch").click();
+    await p.waitForTimeout(420);
+    assert.equal(await p.locator(".event-card").count(), 1);
+    assert.ok(
+      await p.locator(".event-card").getByText("The Last Frame").isVisible(),
+    );
+    await p.getByLabel("Search events", { exact: true }).fill("nonexistent");
+    await click("Clear filters");
+    await p.locator(".brand").first().click();
+    await p.locator("form[role=search] input").fill("midnight");
+    await p.locator("form[role=search] input").press("Enter");
+    await p.locator(".catalogue").waitFor();
+    await p.locator(".event-card").click();
+    await p.waitForTimeout(530);
+    step = "event details " + width;
+    await fit();
+    await capture("event");
     await click("Book seat");
     await p.getByRole("heading", { name: "Welcome back" }).waitFor();
     await capture("login");
+    await fit();
     const back = p.url();
     await p.getByText("Create account", { exact: true }).click();
     await p.getByText("Join Campus Pass").waitFor();
@@ -70,12 +140,24 @@ try {
     await field("graduationYear", "2030");
     if (width === 320) await click("Use dark theme");
     await capture("signup");
+    await fit();
+    if (width === 390) {
+      await click("Back to identity");
+      await click("Continue");
+      assert.equal(await p.locator("[name=branch]").inputValue(), "CSE");
+      await click("Show password");
+      assert.equal(
+        await p.locator("[name=password]").getAttribute("type"),
+        "text",
+      );
+      await click("Hide password");
+    }
     if (width === 390) {
       step = "create";
       await field("password", pass);
       await field("confirmPassword", pass);
       await click("Create account");
-      await p.getByRole("status").waitFor();
+      await p.getByRole("status").first().waitFor();
       step = "verify";
       await p.goto(await link("verify"));
       await click("Verify email");
@@ -93,9 +175,28 @@ try {
       step = "ticket reload";
       await p.reload();
       await p.getByText("Cancel ticket", { exact: true }).waitFor();
-      await p.getByText("Profile", { exact: true }).click();
+      await click("Ticket details");
+      await p.getByText("Booking reference").waitFor();
+      step = "pass details";
+      for (const size of widths) {
+        await p.setViewportSize({ width: size, height: 870 });
+        await p.waitForTimeout(330);
+        await fit();
+      }
+      await p.setViewportSize({ width, height: 840 });
+      await p
+        .getByRole("link", { name: /Profile/i })
+        .first()
+        .click();
       await p.getByText("Email verified", { exact: true }).waitFor();
       await capture("profile");
+      step = "profile";
+      for (const size of widths) {
+        await p.setViewportSize({ width: size, height: 870 });
+        await p.waitForTimeout(330);
+        await fit();
+      }
+      await p.setViewportSize({ width, height: 840 });
       step = "edit";
       await p.getByText("Account settings", { exact: true }).click();
       await field("branch", "Computer science");
@@ -106,6 +207,8 @@ try {
       await click("Confirm cancellation");
       await p.getByText("Ticket cancelled", { exact: true }).waitFor();
       await click("Close");
+      await p.getByRole("button", { name: /Booking history/ }).click();
+      await p.getByText("Cancelled", { exact: true }).waitFor();
       await click("Sign out");
       await p.getByText("Sign in", { exact: true }).waitFor();
       step = "forgot";

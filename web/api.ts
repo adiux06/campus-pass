@@ -11,6 +11,10 @@ export type EventInfo = {
   remaining: number;
   bookable: boolean;
   startsAt: string | null;
+  imageRef: string | null;
+  status: string;
+  endsAt: string | null;
+  registrationDeadline: string | null;
   organizerName: string | null;
 };
 export type Ticket = {

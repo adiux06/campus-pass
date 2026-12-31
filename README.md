@@ -1,6 +1,7 @@
-# Campus Pass · Phase 2
+# Campus Pass
 
 Your Campus. Every Experience.
+
 
 An independent student event platform prototype. KIIT is the intended first pilot, with no official affiliation, integration or identity assurance. The starter events are fictional. Use synthetic data for development.
 
@@ -43,7 +44,7 @@ The auth module handles passwords, links and sessions. user owns profiles, event
 
 ## Authentication and authorization
 
-Public registrations receive STUDENT only. A verification link activates a PENDING account. DISABLED prevents login and invalidates sessions on their next API request. Status changes are operator-controlled in this phase. When disabling an account, also increment users.session_version to prevent reuse after reactivation. ADMIN, ORGANIZER and FACULTY are defined without Phase 3 permissions. Unlisted API paths are denied. Profile edits only accept fullName, department, branch and graduationYear.
+Public registrations receive STUDENT only. A verification link activates a PENDING account. DISABLED prevents login and invalidates sessions on their next API request. Status changes are operator-controlled in this phase. When disabling an account, also increment users.session_version to prevent reuse after reactivation. ORGANIZER and FACULTY have dedicated role-protected APIs for event management and approval. ADMIN functionality remains planned. Unlisted API paths are denied. Profile edits only accept fullName, department, branch and graduationYear.
 
 Passwords require at least 12 characters and at most 72 UTF-8 bytes. BCrypt cost is 12. Random verification and reset tokens are hashed in the database, replaced on reissue and consumed once. Verification lasts 24 hours and reset lasts 20 minutes. Links use the hash route to keep secrets out of request URLs. Reset increments the session version. Login rotates the session and CSRF state. Cookies are HttpOnly and SameSite=Lax. HTTP is allowed for loopback development. Production uses Secure cookies. Sessions expire after 30 minutes without requests, with an eight-hour upper bound checked on API access. Polling counts as activity.
 
@@ -64,10 +65,50 @@ All paths below start at /api. Keep the session cookie. Before each write fetch 
 | POST /auth/verify-email | token |
 | POST /auth/resend-verification or /auth/forgot-password | email. Generic response |
 | POST /auth/reset-password | token, password and confirmPassword |
-| GET /events or /events/{id} | Public non-draft event data and bookable flag |
+| GET /events or /events/{id} | Public published, cancelled and closed event data and bookable flag |
 | POST /events/{id}/tickets | No body required. Session determines identity. Returns 201 with id and eventId |
 | GET /tickets/me | Current and cancelled bookings for this account |
 | DELETE /tickets/{id} | Owner only. Returns 204 including retries by the same owner |
+
+
+## Phase 3 - Event Management
+
+The event management backend introduces an approval workflow:
+
+DRAFT -> PENDING_APPROVAL -> PUBLISHED or REJECTED
+
+- Organizers can create, edit and submit their own events.
+- Faculty can approve or reject submitted events.
+- Rejection requires a reason.
+- Self-review is prohibited.
+- Conditional database updates prevent duplicate reviews.
+- Unapproved events are hidden from public listings.
+- Flyway V3 extends the event schema with ownership and review metadata.
+
+### Event management APIs
+
+| Method and path | Purpose |
+|---|---|
+| GET /api/organizer/events | List owned events |
+| POST /api/organizer/events | Create draft |
+| PUT /api/organizer/events/{id} | Edit draft or rejected event |
+| POST /api/organizer/events/{id}/submit | Submit for review |
+| GET /api/faculty/events/pending | List pending requests |
+| GET /api/faculty/events/reviewed | List recorded reviews |
+| POST /api/faculty/events/{id}/approve | Approve and publish |
+| POST /api/faculty/events/{id}/reject | Reject with reason |
+
+### Development status
+
+- Student authentication and ticket management implemented.
+- Responsive student interface implemented.
+- Organizer creation, editing and submission manually tested.
+- Faculty access restrictions manually tested.
+- Faculty approval and rejection backend implemented; end-to-end testing pending.
+- Organizer and faculty dashboards planned.
+- QR attendance, waitlists and admin management planned.
+
+This project is an independent university event management prototype, not an official KIIT service.
 
 ## Environment and deployment
 
@@ -97,6 +138,14 @@ Docker is unnecessary. The Windows runner creates a temporary PostgreSQL cluster
     cd ..
     powershell.exe -NoProfile -File tests/isolated.ps1 -Browser
 
-The first two runs execute JUnit, MockMvc and PostgreSQL tests. Legacy starts with one anonymous reservation. The race test uses two competing service transactions. Normal Maven builds skip the isolated suite unless launched by this runner. Browser mode packages the app on port 18082, runs Chromium against real HTTP endpoints and saves screenshots in target. It checks the account workflow at 390px and authentication layouts at 320, 390, 768 and 1360px.
+The first two runs execute JUnit, MockMvc and PostgreSQL tests. Legacy starts with one anonymous reservation. The race test uses two competing service transactions. Normal Maven builds skip the isolated suite unless launched by this runner. Browser mode packages the app on port 18082, runs Chromium against real HTTP endpoints and saves screenshots in target. It checks the account workflow at 390px and exercises navigation, search, filtering, theme persistence, login, registration layout, event details, expanded passes and profile widths at 320, 375, 390, 430, 768, 1024, 1366, 1440 and 1920 CSS pixels. Reduced motion is requested at 375px.
 
-See [the interview guide](docs/PHASE_2_INTERVIEW_GUIDE.md). Event imagery is illustrative and sourced from Unsplash [concert](https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3), [audience](https://images.unsplash.com/photo-1506157786151-b8491531f063), [electronics](https://images.unsplash.com/photo-1518770660439-4636190af475) and [cinema](https://images.unsplash.com/photo-1489599849927-2ee91cede3ba).
+## Frontend design
+
+The sticky header and theme controls live in web/Shell.tsx. Discover.tsx and EventPage.tsx share the same API event data, card grid and artwork. BookingDialog.tsx handles confirmation and cancellation. Account.tsx and Fields.tsx handle student forms. Wallet.tsx renders the profile, ticket details and cancellation history. Reusable components and motion presets live in ui.tsx. The CSS entry point is style.css with design tokens in styles/base.css and layout styles split by feature.
+
+The current campus panorama and event artwork are original AI-generated illustrations of fictional scenes. They are not documentary photographs of KIIT. The ticket mark is an original SVG. Manrope and Instrument Serif are served locally under their SIL Open Font Licenses in web/public/manrope-license.txt and web/public/art/serif-license.txt. The UI uses current API fields when present, without invented dates, fabricated admission checks or QR codes.
+
+If the new UI appears but sign-in fails with 404, check the server version. An unauthenticated request to /api/auth/me should return 401. A previously running Phase 1 process can pick up new static files while still running old Java classes. Stop it, back up campus before the first upgrade and use the masked F5 configuration.
+
+See [the interview guide](docs/PHASE_2_INTERVIEW_GUIDE.md). The earlier Phase 2 interface in the comparison captures used illustrative photos from Unsplash [concert](https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3), [audience](https://images.unsplash.com/photo-1506157786151-b8491531f063), [electronics](https://images.unsplash.com/photo-1518770660439-4636190af475) and [cinema](https://images.unsplash.com/photo-1489599849927-2ee91cede3ba).

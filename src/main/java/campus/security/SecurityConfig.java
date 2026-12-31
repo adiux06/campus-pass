@@ -51,6 +51,15 @@ public class SecurityConfig {
                     .authenticated()
                     .requestMatchers("/api/tickets/**", "/api/events/*/tickets")
                     .hasRole("STUDENT")
+
+                    // Phase 3: Role-based authorization
+                    .requestMatchers("/api/organizer/**")
+                    .hasRole("ORGANIZER")
+                    .requestMatchers("/api/faculty/**")
+                    .hasRole("FACULTY")
+                    .requestMatchers("/api/admin/**")
+                    .hasRole("ADMIN")
+
                     .requestMatchers("/api/**")
                     .denyAll()
                     .anyRequest()

@@ -6,111 +6,12 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  ArrowRight,
-  TicketCheck,
-} from "lucide-react";
+import { ArrowRight, Check, ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
-import { request, csrf, me, client, type Profile, type Ticket } from "./api";
+import { request, csrf, me, client, type Profile } from "./api";
 
-function Password({
-  confirm = false,
-  login = false,
-}: {
-  confirm?: boolean;
-  login?: boolean;
-}) {
-  const [visible, setVisible] = useState(false),
-    [value, setValue] = useState("");
-  const label = confirm ? "Confirm password" : "Password";
-  const score = value.length < 12 ? 0 : value.length >= 16 ? 2 : 1;
-  return (
-    <div>
-      <label htmlFor={label}>{label}</label>
-      <div className="secret">
-        <input
-          required
-          id={label}
-          name={confirm ? "confirmPassword" : "password"}
-          type={visible ? "text" : "password"}
-          autoComplete={login ? "current-password" : "new-password"}
-          minLength={login ? 1 : 12}
-          maxLength={72}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <button
-          type="button"
-          aria-label={(visible ? "Hide " : "Show ") + label.toLowerCase()}
-          onClick={() => setVisible(!visible)}
-        >
-          {visible ? <EyeOff /> : <Eye />}
-        </button>
-      </div>
-      {!login && !confirm && (
-        <small aria-live="polite">
-          {
-            [
-              "Use 12 or more characters.",
-              "Minimum length met. A longer phrase is stronger.",
-              "Good length. Use a unique passphrase.",
-            ][score]
-          }
-        </small>
-      )}
-    </div>
-  );
-}
-function Details({ user }: { user?: Profile }) {
-  return (
-    <>
-      <label>
-        Full name
-        <input
-          required
-          name="fullName"
-          maxLength={100}
-          autoComplete="name"
-          defaultValue={user?.fullName}
-        />
-      </label>
-      <label>
-        Department
-        <input
-          required
-          name="department"
-          maxLength={80}
-          defaultValue={user?.department}
-        />
-      </label>
-      <div className="pair">
-        <label>
-          Branch
-          <input
-            required
-            name="branch"
-            maxLength={80}
-            defaultValue={user?.branch}
-          />
-        </label>
-        <label>
-          Graduation year
-          <input
-            required
-            type="number"
-            name="graduationYear"
-            min={2000}
-            max={2200}
-            defaultValue={user?.graduationYear}
-          />
-        </label>
-      </div>
-    </>
-  );
-}
+import { Password, Details } from "./Fields";
+import { Spark, spring } from "./ui";
 const titles: Record<string, string> = {
   "/login": "Welcome back",
   "/register": "Join Campus Pass",
@@ -127,6 +28,12 @@ export function Account({ user }: { user?: Profile }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, say] = useState("");
+  const [academic, setAcademic] = useState<{
+    fullName: string;
+    department: string;
+    branch: string;
+    graduationYear?: number;
+  }>();
   const [token] = useState(() => params.get("token"));
   const dest = params.get("next") || "/profile";
   const next = /^\/(events\/\d+|tickets|profile)$/.test(dest)
@@ -176,10 +83,13 @@ export function Account({ user }: { user?: Profile }) {
         )
           throw Error("Use your @" + info.data + " university email.");
         setStep(2);
+        window.scrollTo(0, 0);
         return;
       }
       if ((register || reset) && password !== confirmPassword)
         throw Error("Passwords do not match.");
+      if ((register || reset) && new TextEncoder().encode(password).length > 72)
+        throw Error("Use a password of 72 UTF-8 bytes or fewer.");
       if (login) {
         await request("/auth/login", "POST", { email: email.trim(), password });
         client.removeQueries({ queryKey: ["tickets"] });
@@ -235,39 +145,76 @@ export function Account({ user }: { user?: Profile }) {
     }
   }
   return (
-    <motion.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="account"
-    >
+    <section className="account container">
       <aside>
-        <div className="eyebrow">
-          <span />
-          Student access
+        <div className="kicker">
+          <Spark />
+          Campus Pass
         </div>
-        <h2>
-          Your Campus.
-          <br />
-          <em>Every Experience.</em>
-        </h2>
-        <p>One account for every event, on every device.</p>
+        <div>
+          <h2>
+            Your campus.
+            <br />
+            <em>Every experience.</em>
+          </h2>
+          <p>Discover events and keep your tickets in one place.</p>
+        </div>
       </aside>
       <div className="panel">
-        <h1>{titles[path]}</h1>
+        {!message && (
+          <>
+            <h1>{titles[path]}</h1>
+            <p className="intro-note">
+              {login
+                ? "Sign in to book events and manage your tickets."
+                : verify
+                  ? token
+                    ? "Confirm your address to activate your account."
+                    : "Enter your university email for a new verification link."
+                  : forgot
+                    ? "We’ll email you a link to reset your password."
+                    : edit
+                      ? "Update the details on your student profile."
+                      : reset
+                        ? "Choose a password you haven’t used before."
+                        : null}
+            </p>
+          </>
+        )}
         {message ? (
           <>
+            <motion.div
+              className="check"
+              initial={{ scale: 0.65 }}
+              animate={{ scale: 1 }}
+              transition={spring}
+            >
+              <Check />
+            </motion.div>
+            <h1>
+              {register || forgot || (verify && !token)
+                ? "Check your inbox"
+                : reset
+                  ? "Password changed"
+                  : "You’re verified"}
+            </h1>
             <p role="status">{message}</p>
             <Link className="primary" to={"/login" + suffix} replace>
               Sign in <ArrowRight />
             </Link>
           </>
         ) : (
-          <form onSubmit={submit}>
+          <form onSubmit={submit} aria-busy={busy}>
             {register && (
-              <div className="steps">
+              <div className="steps" aria-live="polite">
                 Step {step} of 2 ·{" "}
                 {step === 1 ? "University identity" : "Profile & security"}
-                <progress max={2} value={step} />
+                <span className="progress" aria-hidden="true">
+                  <motion.i
+                    animate={{ scaleX: step / 2 }}
+                    transition={spring}
+                  />
+                </span>
               </div>
             )}
             {(register || login || forgot || (verify && !token)) && (
@@ -280,7 +227,7 @@ export function Account({ user }: { user?: Profile }) {
                     name="email"
                     autoComplete="email"
                     maxLength={254}
-                    placeholder={"roll@" + (info.data || "university.edu")}
+                    placeholder={"student@" + (info.data || "university.edu")}
                   />
                 </label>
                 {register && (
@@ -296,7 +243,9 @@ export function Account({ user }: { user?: Profile }) {
                 )}
               </fieldset>
             )}
-            {((register && step === 2) || edit) && <Details user={user} />}
+            {((register && step === 2) || edit) && (
+              <Details user={user || academic} />
+            )}
             {login && <Password login />}
             {((register && step === 2) || reset) && (
               <>
@@ -304,23 +253,36 @@ export function Account({ user }: { user?: Profile }) {
                 <Password confirm />
               </>
             )}
-            {verify && token && (
-              <p>
-                Confirm ownership of your university email to activate your
-                account.
+
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
               </p>
             )}
-            {error && <p role="alert">{error}</p>}
             {register && step === 2 && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => {
+                onClick={(ev) => {
+                  const fields = new FormData(ev.currentTarget.form!);
+                  setAcademic({
+                    fullName: String(fields.get("fullName")),
+                    department: String(fields.get("department")),
+                    branch: String(fields.get("branch")),
+                    graduationYear:
+                      Number(fields.get("graduationYear")) || undefined,
+                  });
                   setStep(1);
+                  window.scrollTo(0, 0);
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLInputElement>("input[name=email]")
+                      ?.focus({ preventScroll: true }),
+                  );
                   setError("");
                 }}
               >
-                Back to identity
+                <ArrowLeft /> Back to identity
               </button>
             )}
             <button
@@ -354,7 +316,10 @@ export function Account({ user }: { user?: Profile }) {
             <div className="links">
               {login ? (
                 <>
-                  <Link to={"/register" + suffix}>Create account</Link>
+                  <span>
+                    New here?{" "}
+                    <Link to={"/register" + suffix}>Create account</Link>
+                  </span>
                   <Link to="/forgot">Forgot password?</Link>
                   <Link to="/verify">Resend verification</Link>
                 </>
@@ -380,128 +345,6 @@ export function Account({ user }: { user?: Profile }) {
           </form>
         )}
       </div>
-    </motion.section>
-  );
-}
-export function TicketList({
-  tickets,
-  open,
-}: {
-  tickets: Ticket[];
-  open: (t: Ticket) => void;
-}) {
-  return (
-    <>
-      {tickets.length ? (
-        tickets.map((t) => (
-          <article className="ticket" key={t.id}>
-            <TicketCheck />
-            <div>
-              <Link to={"/events/" + t.eventId}>{t.title}</Link>
-              <p>
-                {t.cancelledAt
-                  ? "Cancelled " + new Date(t.cancelledAt).toLocaleDateString()
-                  : t.startsAt
-                    ? new Date(t.startsAt).toLocaleString()
-                    : "Booked " + new Date(t.bookedAt).toLocaleDateString()}
-              </p>
-            </div>
-            {!t.cancelledAt && (
-              <button onClick={() => open(t)}>Cancel ticket</button>
-            )}
-          </article>
-        ))
-      ) : (
-        <div className="empty">
-          <h3>No bookings here yet</h3>
-          <Link to="/events">Explore events</Link>
-        </div>
-      )}
-    </>
-  );
-}
-export function Student({
-  user,
-  tickets,
-  open,
-  profile,
-}: {
-  user: Profile;
-  tickets: Ticket[];
-  open: (t: Ticket) => void;
-  profile: boolean;
-}) {
-  const navigate = useNavigate();
-  const [error, setError] = useState("");
-  const live = tickets.filter(
-    (t) =>
-      !t.cancelledAt && (!t.startsAt || Date.parse(t.startsAt) > Date.now()),
-  );
-  const history = tickets.filter((t) => !live.includes(t));
-  return (
-    <section className="listing student">
-      {profile ? (
-        <>
-          <div className="identity">
-            <div className="initials">
-              {user.fullName
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((p) => p[0])
-                .join("")
-                .toUpperCase()}
-            </div>
-            <div>
-              <h1>{user.fullName}</h1>
-              <p>{user.email}</p>
-              {user.verified && (
-                <p>
-                  <ShieldCheck />
-                  Email verified
-                </p>
-              )}
-            </div>
-            <Link className="primary" to="/settings">
-              Account settings
-            </Link>
-            <button
-              onClick={async () => {
-                try {
-                  await request("/auth/logout", "POST");
-                  client.clear();
-                  navigate("/");
-                } catch {
-                  setError("Unable to sign out. Please retry.");
-                }
-              }}
-            >
-              Sign out
-            </button>
-          </div>
-          {error && <p role="alert">{error}</p>}
-          <dl>
-            {Object.entries({
-              "University domain": user.domain,
-              "Roll number": user.rollNumber,
-              Department: user.department,
-              Branch: user.branch,
-              Graduation: user.graduationYear,
-              Roles: user.roles.join(", "),
-            }).map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </>
-      ) : (
-        <h1>My tickets</h1>
-      )}
-      <h2>Upcoming & undated</h2>
-      <TicketList tickets={live} open={open} />
-      <h2>Booking history</h2>
-      <TicketList tickets={history} open={open} />
     </section>
   );
 }

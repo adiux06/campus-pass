@@ -15,7 +15,8 @@ public class EventRepository {
   private static final String SELECT =
       """
       select *, status='PUBLISHED' and (registration_deadline is null or registration_deadline>clock_timestamp())
-      and (starts_at is null or starts_at>clock_timestamp()) as bookable from events where status<>'DRAFT'
+      and (starts_at is null or starts_at>clock_timestamp()) as bookable
+      from events where status in ('PUBLISHED','CANCELLED','CLOSED')
       """;
   private final RowMapper<Event> mapper = DataClassRowMapper.newInstance(Event.class);
 

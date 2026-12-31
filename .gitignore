@@ -25,3 +25,6 @@ Thumbs.db
 
 !src/main/resources/application-local.properties
 /web/test-results/
+
+/docs/previews/
+/docs/design-review.html
